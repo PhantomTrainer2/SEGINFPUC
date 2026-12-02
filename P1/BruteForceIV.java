@@ -8,7 +8,7 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.IvParameterSpec;
 
-/* BRENO PINHEIRO GALLO DE SÁ 2110183 - codinome urano
+/* BRENO PINHEIRO GALLO DE SA 2110183 - codinome urano
  * =====================================================================================
  *  MISSAO DELTA-INFO - Recuperacao do codigo secreto (IV) por forca bruta
  * =====================================================================================
@@ -39,13 +39,19 @@ import javax.crypto.spec.IvParameterSpec;
  */
 public class BruteForceIV {
 
-    /** Tamanho do bloco do AES (e, portanto, do IV) em bytes. */
+    /** Tamanho do bloco do AES em bytes. */
     private static final int BLOCK = 16;
 
     public static void main(String[] args) throws Exception {
         // ---------------------------------------------------------------------------------
         // Leitura dos argumentos: semente (args[0]), texto plano parcial (args[1]) e
         // criptograma em hexadecimal (args[2]), conforme o enunciado da missao.
+        //
+        //   java BruteForceIV SKYWALKER2019 "Star Wars: Episode"         <hex>  (etapa 1)
+        //   java BruteForceIV SKYWALKER2019 "The dark side of the Force" <hex>  (etapa 2)
+        //
+        // Codigos de saida: 0 = IV unico encontrado; 1 = argumentos invalidos;
+        //                   2 = chave valida, mas o texto parcial nao fixa o IV; 3 = chave invalida.
         // ---------------------------------------------------------------------------------
         if (args.length != 3) {
             System.err.println("Uso: java BruteForceIV <semente> \"<texto plano parcial>\" <criptograma hex>");
@@ -69,7 +75,10 @@ public class BruteForceIV {
         }
 
         // ---------------------------------------------------------------------------------
-        // Reconstrucao da chave a partir da semente (ver secao 2 do cabecalho).
+        // Reconstrucao da chave a partir da semente.
+        // O SHA1PRNG (provider SUN) e deterministico quando recebe setSeed() antes de gerar
+        // qualquer byte: a semente substitui a entropia do sistema. Logo, a mesma semente
+        // produz a mesma chave AES-128 usada pelo emissor, em qualquer JVM (Java 8+).
         // ---------------------------------------------------------------------------------
         SecretKey key = deriveKey(seed);
         System.out.println("Semente        : " + seed);
@@ -80,8 +89,9 @@ public class BruteForceIV {
 
         // ---------------------------------------------------------------------------------
         // Decifracao "crua" de todos os blocos: raw = D_K(C), sem o XOR do CBC.
-        // ECB sem padding aplica so a funcao de bloco do AES, que e exatamente o D_K das
-        // formulas do CBC. Com isso as duas etapas do CBC ficam explicitas no codigo.
+        // Na decifracao CBC:   P1 = D_K(C1) XOR IV   e   Pi = D_K(Ci) XOR C(i-1), i >= 2.
+        // ECB sem padding aplica so a funcao de bloco do AES (o D_K das formulas). Assim o
+        // XOR com o IV fica separado e pode ser testado sem decifrar tudo de novo.
         // ---------------------------------------------------------------------------------
         Cipher ecb = Cipher.getInstance("AES/ECB/NoPadding");
         ecb.init(Cipher.DECRYPT_MODE, key);
@@ -96,6 +106,8 @@ public class BruteForceIV {
 
         // ---------------------------------------------------------------------------------
         // FASE 1 - Validacao da chave (independe do IV).
+        // Se a semente estiver errada, o padding PKCS5 do ultimo bloco sai invalido. Se
+        // estiver certa, os blocos 2..n ja aparecem legiveis, sem conhecer o IV.
         // ---------------------------------------------------------------------------------
         if (!validateKey(key, cipherText)) {
             System.out.println("\nPadding PKCS5 invalido: a chave esta errada."
@@ -109,7 +121,12 @@ public class BruteForceIV {
         }
 
         // ---------------------------------------------------------------------------------
-        // FASE 2 - Forca bruta do IV, posicao a posicao (secao 3 do cabecalho).
+        // FASE 2 - Forca bruta do IV, posicao a posicao.
+        //
+        // Testar todos os IVs de 16 digitos (10^16) levaria ~30 anos a 10^7 tentativas/s,
+        // muito alem das 48h. Porem, em P1 = D_K(C1) XOR IV, o byte IV[j] so afeta P1[j]:
+        // as 16 posicoes sao independentes. A forca bruta continua exaustiva sobre os
+        // digitos, mas e feita por posicao: 16 x 10 = 160 tentativas.
         //
         // O texto parcial pode comecar em qualquer posicao do bloco 1 (offset 0..15). Para
         // cada alinhamento:
@@ -182,10 +199,14 @@ public class BruteForceIV {
         System.out.println("\nTentativas da forca bruta (digito x posicao): " + attempts);
 
         // ---------------------------------------------------------------------------------
-        // Sem solucao: o texto parcial nao cobre o bloco 1 (caso da etapa 1).
-        // Em vez de "chutar" um IV, o programa mostra o resultado da forca bruta por posicao
-        // (todos os digitos e o caractere que cada um produz no bloco 1). A partir dela e
-        // dos blocos 2..n, o analista completa o crib e roda a etapa 2.
+        // Sem solucao: o texto parcial nao cobre o bloco 1 (etapa 1).
+        // Neste criptograma "Star Wars: Episode" esta no bloco 8. Como o IV so altera o
+        // bloco 1, qualquer IV numerico gera uma decifracao que contem esse texto: ele
+        // valida a chave, mas nao determina o IV. Em vez de "chutar", o programa imprime a
+        // tabela da forca bruta (digito -> caractere no bloco 1) e os blocos 2..n
+        // (" the Force is a pathway..."). Essa frase e a citacao de Palpatine, entao o
+        // bloco 1 e "The dark side of". A etapa 2 usa "The dark side of the Force": o
+        // trecho do bloco 1 fixa o IV e " the Force" e conferido no bloco 2.
         // ---------------------------------------------------------------------------------
         if (solution == null) {
             explainUndetermined(raw, tail, known);
@@ -195,7 +216,8 @@ public class BruteForceIV {
         // ---------------------------------------------------------------------------------
         // Validacao final com a transformacao completa informada pelo agente Brasilia
         // (AES/CBC/PKCS5Padding) usando o IV encontrado: o padding precisa ser aceito e o
-        // texto decifrado precisa conter o texto parcial.
+        // texto decifrado precisa conter o texto parcial. O IV tambem atende ao relatorio
+        // (iii): 16 caracteres ASCII de '0' a '9'.
         // ---------------------------------------------------------------------------------
         Cipher cbc = Cipher.getInstance("AES/CBC/PKCS5Padding");
         cbc.init(Cipher.DECRYPT_MODE, key, new IvParameterSpec(solution));
