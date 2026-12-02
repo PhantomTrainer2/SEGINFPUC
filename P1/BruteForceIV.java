@@ -8,15 +8,13 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.IvParameterSpec;
 
-/*
+/* BRENO PINHEIRO GALLO DE SÁ 2110183 - codinome urano
  * =====================================================================================
  *  MISSAO DELTA-INFO - Recuperacao do codigo secreto (IV) por forca bruta
  * =====================================================================================
  *
- *  1. INFORMACOES DE INTELIGENCIA (decodificacao do alfabeto fonetico)
- *
- *     Os numeros foram ditados em portugues (UNO, DOIS, OITO, CINCO, ZERO, NOVE):
- *
+ *  INFORMACOES DE INTELIGENCIA (alfabeto fonetico)
+ * 
  *       00: ALFA ECHO SIERRA UNO DOIS OITO          -> AES128
  *       01: CHARLIE BETA CHARLIE                    -> CBC
  *       02: PAPA KILO CHARLIE SIERRA CINCO          -> PKCS5
@@ -34,72 +32,7 @@ import javax.crypto.spec.IvParameterSpec;
  *       (ii)  o codigo secreto e o IV do criptograma;
  *       (iii) o IV e formado apenas por caracteres ASCII '0'..'9' (16 bytes, bloco do AES).
  *
- *  2. POR QUE A CHAVE PODE SER RECONSTRUIDA
- *
- *     O SHA1PRNG do provider SUN e deterministico quando recebe setSeed() ANTES de gerar
- *     qualquer byte: a semente substitui a entropia do sistema. Assim, a mesma semente gera
- *     sempre a mesma sequencia e, portanto, a mesma chave AES em qualquer JVM (Java 8+).
- *
- *  3. POR QUE NAO TESTAR OS 10^16 IVs E O QUE FAZER NO LUGAR
- *
- *     Sao 16 posicoes com 10 digitos cada: 10^16 IVs. A ~10^7 decifracoes/s isso levaria
- *     ~30 anos, muito alem do prazo de 48h. A forca bruta ingenua e inviavel.
- *
- *     A estrutura do CBC resolve isso. Na decifracao:
- *
- *         P1 = D_K(C1) XOR IV
- *         Pi = D_K(Ci) XOR C(i-1)        para i >= 2
- *
- *     Consequencias usadas pelo programa:
- *       a) O IV so afeta o PRIMEIRO bloco. Os blocos 2..n podem ser decifrados sem conhece-lo
- *          (servem para validar a chave e para ler o restante da mensagem).
- *       b) Dentro do primeiro bloco, o byte IV[j] so afeta o byte P1[j]. As 16 posicoes sao
- *          independentes, e a busca vira "para cada posicao, testar os 10 digitos":
- *          16 x 10 = 160 tentativas em vez de 10^16. Continua sendo forca bruta (exaustiva
- *          sobre o espaco de digitos), so que aplicada posicao a posicao.
- *       c) Um digito e aceito na posicao j se D_K(C1)[j] XOR digito for igual ao byte do texto
- *          conhecido (crib) naquela posicao.
- *
- *  4. LIMITACAO IMPORTANTE (e como foi contornada)
- *
- *     O texto conhecido so fixa o IV se cobrir o PRIMEIRO bloco. Neste criptograma,
- *     "Star Wars: Episode" aparece no byte 114 (bloco 8), entao QUALQUER IV de 16 digitos
- *     produz uma decifracao valida contendo esse texto. Por (a), so o bloco 1 muda.
- *     Matematicamente, a semente e "Star Wars: Episode" nao bastam para determinar o IV.
- *
- *     Por isso o programa trabalha em duas etapas, com o mesmo codigo:
- *
- *       ETAPA 1 - texto parcial do relatorio ("Star Wars: Episode"):
- *         confirma que a chave/semente esta correta (padding PKCS5 valido e texto encontrado)
- *         e mostra os blocos 2..n, que nao dependem do IV:
- *             " the Force is a pathway to many abilities some consider to be unnatural.
- *               - Chancellor Palpatine - Star Wars: Episode III - Revenge of the Sith, 2005 -"
- *         Tambem imprime a tabela da forca bruta por posicao (o que cada digito gera no bloco 1).
- *
- *       ETAPA 2 - crib completado pela inteligencia obtida na etapa 1:
- *         a frase e a citacao classica de Palpatine: "The dark side of the Force is a pathway
- *         to many abilities...". O bloco 1 (16 bytes) e exatamente "The dark side of".
- *         Rodando com o texto parcial "The dark side of the Force", o programa:
- *           - usa "The dark side of" para fixar cada digito do IV (unico em todas as posicoes);
- *           - confere que " the Force" bate com o inicio do bloco 2. Isso independe do IV e
- *             evita aceitar um crib inventado.
- *         A decifracao completa com o IV encontrado tem padding valido e contem
- *         "Star Wars: Episode", ou seja, e consistente com todos os relatorios.
- *
- *     A tabela da etapa 1 tambem confirma o resultado: lendo a coluna do digito correto em
- *     cada posicao, forma-se "The dark side of".
- *
- *  5. EXECUCAO (Java 8 ou superior)
- *
- *       javac BruteForceIV.java
- *       java BruteForceIV SKYWALKER2019 "Star Wars: Episode"         <criptograma hex>
- *       java BruteForceIV SKYWALKER2019 "The dark side of the Force" <criptograma hex>
- *
- *     Codigos de saida: 0 = IV unico encontrado; 1 = argumentos invalidos;
- *                       2 = chave valida, mas o texto parcial nao fixa o IV; 3 = chave invalida.
- *
- *  6. RESULTADO
- *
+ *       RESULTADO:
  *       Chave AES-128 : 91839f1aac177cad0df8fc3b242bbfb5
  *       Codigo secreto: 0000000697160126
  * =====================================================================================
