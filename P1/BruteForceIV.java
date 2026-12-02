@@ -18,8 +18,8 @@ import javax.crypto.spec.IvParameterSpec;
  *       00: ALFA ECHO SIERRA UNO DOIS OITO          -> AES128
  *       01: CHARLIE BETA CHARLIE                    -> CBC
  *       02: PAPA KILO CHARLIE SIERRA CINCO          -> PKCS5
- *       03: KEY SEED                                -> semente da chave
- *       04: SKYWALKER DOIS ZERO UNO NOVE            -> SKYWALKER2019
+ *       03: KILO ECHO YANKEE SIERRA ECHO ECHO DELTA -> KEY SEED
+ *       04: SIERRA KILO YANKEE WHISKEY ALFA LIMA KILO ECHO ROMA DOIS ZERO UNO NOVE -> SKYWALKER2019
  *       05: INDIA VICTOR                            -> IV
  *       07: PAPA ROMA NOVEMBER GOLF                 -> PRNG
  *       08: SIERRA HOTEL ALFA UNO                   -> SHA1  (07+08 = SHA1PRNG)
