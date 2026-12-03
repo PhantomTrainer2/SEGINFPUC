@@ -9,50 +9,33 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.IvParameterSpec;
 
 /* BRENO PINHEIRO GALLO DE SA 2110183 - codinome urano
- * =====================================================================================
- *  MISSAO DELTA-INFO - Recuperacao do codigo secreto (IV) por forca bruta
- * =====================================================================================
- *
- *  INFORMACOES DE INTELIGENCIA (alfabeto fonetico)
- * 
- *       00: ALFA ECHO SIERRA UNO DOIS OITO          -> AES128
- *       01: CHARLIE BETA CHARLIE                    -> CBC
- *       02: PAPA KILO CHARLIE SIERRA CINCO          -> PKCS5
- *       03: KILO ECHO YANKEE SIERRA ECHO ECHO DELTA -> KEY SEED
- *       04: SIERRA KILO YANKEE WHISKEY ALFA LIMA KILO ECHO ROMA DOIS ZERO UNO NOVE -> SKYWALKER2019
- *       05: INDIA VICTOR                            -> IV
- *       07: PAPA ROMA NOVEMBER GOLF                 -> PRNG
- *       08: SIERRA HOTEL ALFA UNO                   -> SHA1  (07+08 = SHA1PRNG)
- *
- *     Conclusao: transformacao "AES/CBC/PKCS5Padding", chave AES de 128 bits gerada por um
- *     KeyGenerator alimentado por SecureRandom "SHA1PRNG" com semente "SKYWALKER2019".
- *
- *     Relatorios do setor de investigacao:
- *       (i)   o texto plano contem "Star Wars: Episode";
- *       (ii)  o codigo secreto e o IV do criptograma;
- *       (iii) o IV e formado apenas por caracteres ASCII '0'..'9' (16 bytes, bloco do AES).
- *
- *       RESULTADO:
- *       Chave AES-128 : 91839f1aac177cad0df8fc3b242bbfb5
- *       Codigo secreto: 0000000697160126
- * =====================================================================================
+       00: ALFA ECHO SIERRA UNO DOIS OITO          -> AES128
+       01: CHARLIE BETA CHARLIE                    -> CBC
+       02: PAPA KILO CHARLIE SIERRA CINCO          -> PKCS5
+       03: KILO ECHO YANKEE SIERRA ECHO ECHO DELTA -> KEY SEED
+       04: SIERRA KILO YANKEE WHISKEY ALFA LIMA KILO ECHO ROMA DOIS ZERO UNO NOVE -> SKYWALKER2019
+       05: INDIA VICTOR                            -> IV
+       07: PAPA ROMA NOVEMBER GOLF                 -> PRNG
+       08: SIERRA HOTEL ALFA UNO                   -> SHA1  (07+08 = SHA1PRNG)
+       RESULTADO:
+       Chave AES-128 : 91839f1aac177cad0df8fc3b242bbfb5
+       Codigo secreto: 0000000697160126
  */
 public class BruteForceIV {
 
-    /** Tamanho do bloco do AES em bytes. */
+    /* Tamanho do bloco do AES em bytes. */
     private static final int BLOCK = 16;
 
     public static void main(String[] args) throws Exception {
-        // ---------------------------------------------------------------------------------
-        // Leitura dos argumentos: semente (args[0]), texto plano parcial (args[1]) e
-        // criptograma em hexadecimal (args[2]), conforme o enunciado da missao.
-        //
-        //   java BruteForceIV SKYWALKER2019 "Star Wars: Episode"         <hex>  (etapa 1)
-        //   java BruteForceIV SKYWALKER2019 "The dark side of the Force" <hex>  (etapa 2)
-        //
-        // Codigos de saida: 0 = IV unico encontrado; 1 = argumentos invalidos;
-        //                   2 = chave valida, mas o texto parcial nao fixa o IV; 3 = chave invalida.
-        // ---------------------------------------------------------------------------------
+        /* Leitura dos argumentos: semente (args[0]), texto plano parcial (args[1]) e
+         criptograma em hexadecimal (args[2]), conforme o enunciado da missao.
+    
+          java BruteForceIV SKYWALKER2019 "Star Wars: Episode"         <hex>  (etapa 1)
+          java BruteForceIV SKYWALKER2019 "The dark side of the Force" <hex>  (etapa 2)
+        
+         Codigos de saida: 0 = IV unico encontrado; 1 = argumentos invalidos;
+                           2 = chave valida, mas o texto parcial nao fixa o IV; 3 = chave invalida.
+        */ 
         if (args.length != 3) {
             System.err.println("Uso: java BruteForceIV <semente> \"<texto plano parcial>\" <criptograma hex>");
             System.exit(1);
@@ -74,12 +57,10 @@ public class BruteForceIV {
             System.exit(1);
         }
 
-        // ---------------------------------------------------------------------------------
-        // Reconstrucao da chave a partir da semente.
-        // O SHA1PRNG (provider SUN) e deterministico quando recebe setSeed() antes de gerar
-        // qualquer byte: a semente substitui a entropia do sistema. Logo, a mesma semente
-        // produz a mesma chave AES-128 usada pelo emissor, em qualquer JVM (Java 8+).
-        // ---------------------------------------------------------------------------------
+        /* Reconstrucao da chave a partir da semente.
+         O SHA1PRNG (provider SUN) e deterministico quando recebe setSeed() antes de gerar
+         qualquer byte: a semente substitui a entropia do sistema.
+        */
         SecretKey key = deriveKey(seed);
         System.out.println("Semente        : " + seed);
         System.out.println("Texto parcial  : \"" + knownText + "\"");
@@ -87,31 +68,30 @@ public class BruteForceIV {
         System.out.println("Criptograma    : " + cipherText.length + " bytes ("
                 + (cipherText.length / BLOCK) + " blocos)");
 
-        // ---------------------------------------------------------------------------------
-        // Decifracao "crua" de todos os blocos: raw = D_K(C), sem o XOR do CBC.
-        // Na decifracao CBC:   P1 = D_K(C1) XOR IV   e   Pi = D_K(Ci) XOR C(i-1), i >= 2.
-        // ECB sem padding aplica so a funcao de bloco do AES (o D_K das formulas). Assim o
-        // XOR com o IV fica separado e pode ser testado sem decifrar tudo de novo.
-        // ---------------------------------------------------------------------------------
+        
+        /* Decifracao dos blocos: raw = D_K(C), sem o XOR do CBC.
+         Na decifracao CBC:   P1 = D_K(C1) XOR IV   e   Pi = D_K(Ci) XOR C(i-1), i >= 2.
+         ECB sem padding aplica a funcao de bloco do AES.
+         XOR com o IV fica separado e pode ser testado sem decifrar tudo de novo.
+        */
         Cipher ecb = Cipher.getInstance("AES/ECB/NoPadding");
         ecb.init(Cipher.DECRYPT_MODE, key);
         byte[] raw = ecb.doFinal(cipherText);
 
-        // Texto plano dos blocos 2..n: Pi = D_K(Ci) XOR C(i-1). Nao depende do IV.
-        // Os primeiros 16 bytes do vetor ficam zerados (bloco 1, ainda desconhecido).
+        /* Texto plano dos blocos 2..n: Pi = D_K(Ci) XOR C(i-1). Nao depende do IV.
+           Os primeiros 16 bytes do vetor ficam zerados.
+        */
         byte[] tail = new byte[cipherText.length];
         for (int i = BLOCK; i < cipherText.length; i++) {
             tail[i] = (byte) (raw[i] ^ cipherText[i - BLOCK]);
         }
 
-        // ---------------------------------------------------------------------------------
-        // FASE 1 - Validacao da chave (independe do IV).
-        // Se a semente estiver errada, o padding PKCS5 do ultimo bloco sai invalido. Se
-        // estiver certa, os blocos 2..n ja aparecem legiveis, sem conhecer o IV.
-        // ---------------------------------------------------------------------------------
+        /* FASE 1 - Validacao da chave (independe do IV).
+         Se a semente estiver errada, o padding PKCS5 do ultimo bloco sai invalido. Se
+         estiver certa, os blocos 2..n ja aparecem legiveis, sem conhecer o IV.
+        */
         if (!validateKey(key, cipherText)) {
-            System.out.println("\nPadding PKCS5 invalido: a chave esta errada."
-                    + " Verifique a semente (inclusive maiusculas/minusculas).");
+            System.out.println("\nPadding PKCS5 invalido: a chave esta errada.");
             System.exit(3);
         }
         System.out.println("\n[Fase 1] Chave valida: padding PKCS5 do ultimo bloco esta correto.");
@@ -120,23 +100,17 @@ public class BruteForceIV {
             System.out.println("  \"" + printable(tail, BLOCK, tail.length) + "\"");
         }
 
-        // ---------------------------------------------------------------------------------
-        // FASE 2 - Forca bruta do IV, posicao a posicao.
-        //
-        // Testar todos os IVs de 16 digitos (10^16) levaria ~30 anos a 10^7 tentativas/s,
-        // muito alem das 48h. Porem, em P1 = D_K(C1) XOR IV, o byte IV[j] so afeta P1[j]:
-        // as 16 posicoes sao independentes. A forca bruta continua exaustiva sobre os
-        // digitos, mas e feita por posicao: 16 x 10 = 160 tentativas.
-        //
-        // O texto parcial pode comecar em qualquer posicao do bloco 1 (offset 0..15). Para
-        // cada alinhamento:
-        //   1) a parte do texto que cai nos blocos 2..n e conferida com 'tail' (nao depende
-        //      do IV). Se nao bater, o alinhamento e descartado;
-        //   2) para cada posicao j do bloco 1, testam-se os 10 digitos '0'..'9'. Nas posicoes
-        //      cobertas pelo texto, o digito so e aceito se gerar exatamente o byte esperado.
-        //      Nas posicoes nao cobertas, aceita-se qualquer caractere plausivel (ambiguo);
-        //   3) se alguma posicao ficar sem candidatos, o alinhamento e impossivel.
-        // ---------------------------------------------------------------------------------
+        /* FASE 2 - Forca bruta do IV.
+        
+         Como o byte IV[j] so afeta P1[j]:
+         as 16 posicoes sao independentes. A forca bruta fica: 16 x 10 = 160 tentativas.
+        
+         O texto parcial pode comecar em qualquer posicao do bloco 1. 
+         A parte do texto que cai nos blocos 2..n e conferida com 'tail'. Se nao bater, o alinhamento e descartado;
+         Para cada posicao j do bloco 1, testam-se os 10 digitos '0'..'9'. Nas posicoes
+         cobertas pelo texto, o digito so e aceito se gerar exatamente o byte esperado.
+         Nas posicoes nao cobertas, aceita-se qualquer caractere, se alguma posicao ficar sem candidatos, o alinhamento e impossivel.
+        */
         long attempts = 0;
         byte[] solution = null;
         long solutionCombos = 0;
@@ -187,7 +161,7 @@ public class BruteForceIV {
                 }
             }
 
-            // Escolhe o primeiro candidato de cada posicao (unico quando combos == 1).
+            // Escolhe o primeiro candidato de cada posicao.
             byte[] iv = new byte[BLOCK];
             for (int pos = 0; pos < BLOCK; pos++) {
                 iv[pos] = (byte) candidates.get(pos).get(0).charValue();
@@ -198,27 +172,24 @@ public class BruteForceIV {
 
         System.out.println("\nTentativas da forca bruta (digito x posicao): " + attempts);
 
-        // ---------------------------------------------------------------------------------
-        // Sem solucao: o texto parcial nao cobre o bloco 1 (etapa 1).
-        // Neste criptograma "Star Wars: Episode" esta no bloco 8. Como o IV so altera o
-        // bloco 1, qualquer IV numerico gera uma decifracao que contem esse texto: ele
-        // valida a chave, mas nao determina o IV. Em vez de "chutar", o programa imprime a
-        // tabela da forca bruta (digito -> caractere no bloco 1) e os blocos 2..n
-        // (" the Force is a pathway..."). Essa frase e a citacao de Palpatine, entao o
-        // bloco 1 e "The dark side of". A etapa 2 usa "The dark side of the Force": o
-        // trecho do bloco 1 fixa o IV e " the Force" e conferido no bloco 2.
-        // ---------------------------------------------------------------------------------
+        /*Sem solucao: o texto parcial nao cobre o bloco 1 (etapa 1).
+         Neste criptograma "Star Wars: Episode" esta no bloco 8. Como o IV so altera o
+         bloco 1, qualquer IV numerico gera uma decifracao que contem esse texto: ele
+         valida a chave, mas nao determina o IV. Em vez de "chutar", o programa imprime a
+         tabela da forca bruta (digito -> caractere no bloco 1) e os blocos 2..n
+         (" the Force is a pathway..."). Essa frase e a citacao de Palpatine, entao o
+         bloco 1 e "The dark side of". A etapa 2 usa "The dark side of the Force": o
+         trecho do bloco 1 fixa o IV e " the Force" e conferido no bloco 2.
+        */ 
         if (solution == null) {
             explainUndetermined(raw, tail, known);
             System.exit(2);
         }
 
-        // ---------------------------------------------------------------------------------
-        // Validacao final com a transformacao completa informada pelo agente Brasilia
-        // (AES/CBC/PKCS5Padding) usando o IV encontrado: o padding precisa ser aceito e o
-        // texto decifrado precisa conter o texto parcial. O IV tambem atende ao relatorio
-        // (iii): 16 caracteres ASCII de '0' a '9'.
-        // ---------------------------------------------------------------------------------
+        /*  Validacao final com a transformacao completa informada pelo agente Brasilia
+         (AES/CBC/PKCS5Padding) usando o IV encontrado: o padding precisa ser aceito e o
+         texto decifrado precisa conter o texto parcial.
+        */ 
         Cipher cbc = Cipher.getInstance("AES/CBC/PKCS5Padding");
         cbc.init(Cipher.DECRYPT_MODE, key, new IvParameterSpec(solution));
         String plainText = new String(cbc.doFinal(cipherText), StandardCharsets.UTF_8);
@@ -231,11 +202,9 @@ public class BruteForceIV {
         System.out.println("\nContem o texto parcial? " + plainText.contains(knownText));
     }
 
-    /**
-     * Gera a chave AES-128 exatamente como o emissor: KeyGenerator("AES") inicializado com
-     * 128 bits e um SecureRandom "SHA1PRNG" cuja semente e definida antes de qualquer uso.
-     * O setSeed() precisa vir antes do primeiro nextBytes(). Se viesse depois, o SHA1PRNG
-     * misturaria entropia do sistema e a chave seria aleatoria.
+    /*
+     Gera a chave AES-128: KeyGenerator("AES") inicializado com
+     128 bits e um SecureRandom "SHA1PRNG" em que a semente e definida antes de qualquer uso.
      */
     private static SecretKey deriveKey(String seed) throws Exception {
         SecureRandom prng = SecureRandom.getInstance("SHA1PRNG");
@@ -245,11 +214,11 @@ public class BruteForceIV {
         return keyGen.generateKey();
     }
 
-    /**
-     * Confere a chave pelo padding PKCS5. O ultimo bloco decifrado depende so de D_K(Cn) e de
-     * C(n-1), e nao do IV (quando ha 2 ou mais blocos). Por isso decifrar com um IV qualquer
-     * (zeros) basta: chave errada gera padding invalido com probabilidade ~255/256. Com um
-     * unico bloco o padding depende do IV, e o teste nao e conclusivo (retorna true).
+    /*
+     Confere a chave pelo padding PKCS5. O ultimo bloco decifrado depende so de D_K(Cn) e de
+     C(n-1), e nao do IV (quando ha 2 ou mais blocos). 
+     Chave errada gera padding invalido com probabilidade ~255/256. Com um
+     unico bloco o padding depende do IV, e o teste nao e conclusivo.
      */
     private static boolean validateKey(SecretKey key, byte[] cipherText) throws Exception {
         if (cipherText.length <= BLOCK) {
@@ -265,10 +234,10 @@ public class BruteForceIV {
         }
     }
 
-    /**
-     * Para um alinhamento 'offset', verifica se a parte do texto conhecido que cai nos blocos
-     * 2..n confere com o texto ja decifrado desses blocos. Essa checagem independe do IV e
-     * impede aceitar um crib que so "encaixa" no bloco 1 por coincidencia.
+    /*
+     Verifica se a parte do texto conhecido que cai nos blocos 2..n 
+     confere com o texto ja decifrado desses blocos. Essa checagem independe do IV e
+     impede aceitar um crib que so encaixa no bloco 1.
      */
     private static boolean tailMatches(byte[] tail, byte[] known, int offset) {
         for (int k = 0; k < known.length; k++) {
@@ -283,10 +252,7 @@ public class BruteForceIV {
         return true;
     }
 
-    /**
-     * Mostra por que o IV nao foi determinado e imprime a tabela da forca bruta por posicao
-     * (digito -> caractere gerado no bloco 1). Ela permite completar o crib manualmente.
-     */
+    // Mostra por que o IV nao foi determinado e imprime a tabela da forca bruta por posicao.
     private static void explainUndetermined(byte[] raw, byte[] tail, byte[] known) {
         String rest = new String(tail, BLOCK, tail.length - BLOCK, StandardCharsets.ISO_8859_1);
         int idx = rest.indexOf(new String(known, StandardCharsets.ISO_8859_1));
@@ -315,13 +281,13 @@ public class BruteForceIV {
                 + " que o bloco 2 confirme o crib) como texto parcial.");
     }
 
-    /** Caracteres esperados em texto em ingles: letras, digitos, espaco e pontuacao comum. */
+    // Caracteres esperados em texto em ingles: letras, digitos, espaco e pontuacao comum. 
     private static boolean isPlausible(int b) {
         return (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
                 || " .,;:!?'\"()-".indexOf(b) >= 0;
     }
 
-    /** Converte um trecho de bytes em texto legivel, trocando controles (ex.: padding) por '.'. */
+    // Converte um trecho de bytes em texto legivel, trocando controles (ex.: padding) por '.'. 
     private static String printable(byte[] data, int from, int to) {
         StringBuilder sb = new StringBuilder();
         for (int i = from; i < to; i++) {
@@ -331,7 +297,7 @@ public class BruteForceIV {
         return sb.toString();
     }
 
-    /** Converte hexadecimal em bytes, ignorando espacos/quebras de linha coladas no argumento. */
+    // Converte hexadecimal em bytes, ignorando espacos/quebras de linha coladas no argumento. 
     private static byte[] hexToBytes(String hex) {
         String h = hex.replaceAll("\\s", "");
         if (h.length() % 2 != 0) {
@@ -344,7 +310,7 @@ public class BruteForceIV {
         return out;
     }
 
-    /** Converte bytes em hexadecimal minusculo (2 digitos por byte). */
+    // Converte bytes em hexadecimal minusculo (2 digitos por byte). 
     private static String bytesToHex(byte[] bytes) {
         StringBuilder sb = new StringBuilder();
         for (byte b : bytes) {
